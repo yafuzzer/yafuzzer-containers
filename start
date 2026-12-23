@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+trap 'exit 0' TERM
+/yafwd -e libfuzzer -- /control >&2 &
+wait "$!"
+cd yafwd-runs/*
+for file in config.json metrics.jsonl run.log result.json; do
+    base64 "$file" | tr -d '\n'
+    echo
+done
+echo END
