@@ -26,6 +26,7 @@ jobs:
           ref: 48fc4f82fd896412686ef2c9815f9384932add7c
           path: watchdog
           persist-credentials: false
+      - run: python3 -B -m unittest test_verify_index
       - run: bash check.sh watchdog
       - uses: anchore/sbom-action@v0
         with:
@@ -53,6 +54,12 @@ jobs:
     env:
       IMAGE: ghcr.io/yafuzzer/control
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a reviewed main commit
+        run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/download-artifact@v4
         with:
           pattern: image-*
@@ -79,7 +86,11 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
-      - name: Confirm anonymous access
-        run: |
-          export DOCKER_CONFIG=$(mktemp -d)
-          docker buildx imagetools inspect "$IMAGE@${{ steps.publish.outputs.digest }}"
+      - name: Verify anonymous pulls and both platform digests
+        env:
+          INDEX_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: python3 -B verify_index.py "$INDEX_DIGEST" > control-digests.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-digests
+          path: control-digests.json

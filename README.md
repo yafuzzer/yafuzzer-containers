@@ -16,3 +16,10 @@ ghcr.io/yafuzzer/control. Set package visibility to public in GHCR on
 first publication and verify anonymous access before release. Verify
 the signed provenance for the index with gh attestation verify against
 yafuzzer/yafuzzer-containers. Pin the platform manifest in project locks.
+
+The publication workflow checks main ancestry, then verifies each platform
+by digest with an empty Docker credential directory. It checks the pulled
+config IDs, OS, architecture, watchdog label and fixed entrypoint. The
+resulting control-digests.json is a workflow artifact. You can repeat this
+read-only registry check with `python3 -B verify_index.py sha256:…`.
+It populates the local Docker cache without starting either image.
