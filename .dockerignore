@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!control.go
+!Makefile
+!start
+!watchdog
+!watchdog/**
+watchdog/.git
