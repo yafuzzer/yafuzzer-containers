@@ -9,17 +9,12 @@ Run `bash check.sh /path/to/yafuzzer-watchdog` with Docker BuildKit and
 Python 3. This exports the pinned commit, builds, runs without networking,
 and checks the recorded outcome.
 
-Use feature branches into develop and then main. Manually tag reviewed
-main as control-vMAJOR.MINOR.PATCH. Never reuse tags. Both native jobs
-test their images and emit SPDX inventories. Only a tag can publish to
-ghcr.io/yafuzzer/control. Set package visibility to public in GHCR on
-first publication and verify anonymous access before release. Verify
-the signed provenance for the index with gh attestation verify against
-yafuzzer/yafuzzer-containers. Pin the platform manifest in project locks.
+The control is an internal integration fixture. CI builds it directly from
+this checkout on native amd64 and arm64 runners and keeps only SPDX reports.
+The image stays on the test host as `yafuzzer-control:check`. It has no
+release tags, registry package or independent version lifecycle. GHCR is
+reserved for user-facing environments.
 
-The publication workflow checks main ancestry, then verifies each platform
-by digest with an empty Docker credential directory. It checks the pulled
-config IDs, OS, architecture, watchdog label and fixed entrypoint. The
-resulting control-digests.json is a workflow artifact. You can repeat this
-read-only registry check with `python3 -B verify_index.py sha256:…`.
-It populates the local Docker cache without starting either image.
+Daemon integration tests pin this repository by commit, run the same check
+and use the freshly built image on the same runner. The build downloads
+base layers and Debian packages as needed. The test process runs offline.
