@@ -18,3 +18,17 @@ reserved for user-facing environments.
 Daemon integration tests pin this repository by commit, run the same check
 and use the freshly built image on the same runner. The build downloads
 base layers and Debian packages as needed. The test process runs offline.
+
+## Debian base
+
+`bash base.sh ../yafuzzer-watchdog` builds the separate runtime target as
+`yafuzzer-base:check`. The image has Debian 13 Slim, make, ca-certificates,
+the Debian archive keyring, APT and yafwd 0.1.2. Contract 1 uses /yafwd,
+UID/GID 65534 and /work. It excludes the Go toolchain and control program.
+
+After review on main, a maintainer can tag `base-v0.1.0` to publish
+`ghcr.io/yafuzzer/base:0.1.0`. No moving tag or scheduled releases.
+CI checks both native platforms, records SPDX and provenance and tests
+anonymous access by platform digest. GHCR may require an administrator to
+make the first package public. Do not announce availability until the
+anonymous verification and digest artifact have succeeded.
