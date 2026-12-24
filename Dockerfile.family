@@ -1,0 +1,13 @@
+ARG PARENT=yafuzzer-base:check
+FROM ${PARENT}
+ARG PARENT
+ARG FAMILY
+ARG TARGETARCH
+USER 0:0
+RUN --mount=type=bind,source=packages,target=/packages \
+    set -eu; test "$(dpkg --print-architecture)" = "$TARGETARCH"; \
+    apt-get update -o APT::Update::Error-Mode=any; \
+    DEBIAN_FRONTEND=noninteractive xargs -r apt-get install -y --no-remove --no-install-recommends < "/packages/$FAMILY.$TARGETARCH"; \
+    rm -rf /var/lib/apt/lists/*
+LABEL io.yafuzzer.family="${FAMILY}" io.yafuzzer.parent="${PARENT}"
+USER 65534:65534
