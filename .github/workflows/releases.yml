@@ -1,0 +1,36 @@
+name: Tagged families
+on:
+  push:
+    tags: ['base-v*', 'cpp-v*', 'cpp-libfuzzer-v*']
+permissions:
+  contents: write
+  packages: write
+  attestations: write
+  id-token: write
+concurrency:
+  group: family-releases
+  cancel-in-progress: false
+jobs:
+  base:
+    if: startsWith(github.ref_name, 'base-v')
+    uses: ./.github/workflows/family.yml
+    with:
+      family: base
+  cpp:
+    needs: base
+    if: >-
+      !cancelled() && (startsWith(github.ref_name, 'cpp-v') ||
+      (needs.base.result == 'success' && needs.base.outputs.digest != ''))
+    uses: ./.github/workflows/family.yml
+    with:
+      family: cpp
+      parent: ${{ needs.base.outputs.digest }}
+  compiler:
+    needs: cpp
+    if: >-
+      !cancelled() && (startsWith(github.ref_name, 'cpp-libfuzzer-v') ||
+      (needs.cpp.result == 'success' && needs.cpp.outputs.digest != ''))
+    uses: ./.github/workflows/family.yml
+    with:
+      family: cpp-libfuzzer
+      parent: ${{ needs.cpp.outputs.digest }}

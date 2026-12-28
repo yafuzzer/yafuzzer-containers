@@ -44,3 +44,31 @@ expected GHCR family pinned by digest.
 The direct compiler packages are pinned per native Debian architecture
 under `packages/`. Debian currently uses a separate arm64 build suffix
 for ninja-build. The local tags end in `:check` and remain on the build host.
+
+## Family releases
+
+The tag workflow accepts stable `base-vX.Y.Z`, `cpp-vX.Y.Z` and
+`cpp-libfuzzer-vX.Y.Z` tags on reviewed commits reachable from main.
+Merging to main only runs checks. Seed each family manually in dependency
+order. For a manual child release, the latest stable parent tag must have
+an available image. Both native jobs build against the same index digest.
+
+After a successful release and anonymous verification, the next family
+uses its own highest stable Git version to reserve a patch tag. The
+annotation records the initiating tag and parent digest. The default
+Actions token creates that tag and the same workflow continues the chain.
+If a child fails, rerun the original workflow to reuse the reservation.
+A family with no initial version is skipped. Protect release tags from
+deletion and replacement, and restrict GHCR publishing to this workflow.
+Existing version tags are verified without a rebuild. A registry lookup
+failure stops publication. Automatic reservations require tag write
+access for the repository token. Keep the first GHCR packages public.
+
+The weekly workflow reads signed Debian indexes for both architectures,
+checks direct pins, and proposes changes against develop. An outstanding
+update PR is left for review. The repository must allow Actions to open
+pull requests. Merging an update requires manual review and a later release
+tag to affect new images. Stored project revisions retain their digests.
+
+Run `python3 -B -m unittest` for offline release and update checks.
+`python3 -B update_packages.py` refreshes pins in the current checkout.
