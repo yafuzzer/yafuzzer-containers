@@ -6,3 +6,5 @@
 !watchdog
 !watchdog/**
 watchdog/.git
+!packages
+!packages/**

@@ -1,6 +1,6 @@
 FROM golang@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191 AS toolchain
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS base
-RUN apt-get update && apt-get install -y --no-install-recommends make ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends make=4.4.1-2 ca-certificates=20250419+deb13u1 && rm -rf /var/lib/apt/lists/*
 
 FROM base AS watchdog-build
 RUN --network=none --mount=type=bind,from=toolchain,source=/usr/local/go,target=/usr/local/go --mount=type=bind,target=/src --mount=type=tmpfs,target=/tmp \

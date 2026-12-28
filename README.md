@@ -32,3 +32,15 @@ CI checks both native platforms, records SPDX and provenance and tests
 anonymous access by platform digest. GHCR may require an administrator to
 make the first package public. Do not announce availability until the
 anonymous verification and digest artifact have succeeded.
+
+## C and C++ environments
+
+Build the local base first, then run `bash family.sh cpp` followed by
+`bash family.sh cpp-libfuzzer`. Each stage checks UID, tools, and linkage
+of an inert C++ program without running the result. The engine layer checks
+the compiler runtime archive. The only permitted external parent is the
+expected GHCR family pinned by digest.
+
+The direct compiler packages are pinned per native Debian architecture
+under `packages/`. Debian currently uses a separate arm64 build suffix
+for ninja-build. The local tags end in `:check` and remain on the build host.
