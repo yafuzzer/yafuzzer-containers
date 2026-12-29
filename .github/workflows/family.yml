@@ -1,0 +1,164 @@
+name: Release one family
+on:
+  workflow_call:
+    inputs:
+      family:
+        type: string
+        required: true
+      parent:
+        type: string
+        default: ''
+    outputs:
+      digest:
+        value: ${{ jobs.publish.outputs.digest }}
+permissions:
+  contents: read
+env:
+  FAMILY: ${{ inputs.family }}
+  IMAGE: ghcr.io/yafuzzer/${{ inputs.family }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+    outputs:
+      enabled: ${{ steps.plan.outputs.enabled }}
+      version: ${{ steps.plan.outputs.version }}
+      parent: ${{ steps.plan.outputs.parent }}
+      existing: ${{ steps.plan.outputs.existing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: plan
+        env:
+          PARENT_DIGEST: ${{ inputs.parent }}
+        run: python3 -B release.py "$FAMILY" "$GITHUB_REF_NAME" "$PARENT_DIGEST" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: needs.plan.outputs.enabled == 'true' && needs.plan.outputs.existing == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.family == 'base'
+        with:
+          repository: yafuzzer/yafuzzer-watchdog
+          ref: 48fc4f82fd896412686ef2c9815f9384932add7c
+          path: watchdog
+          persist-credentials: false
+      - env:
+          PARENT: ${{ needs.plan.outputs.parent }}
+        run: |
+          set -euo pipefail
+          if [[ "$FAMILY" == base ]]; then
+            bash base.sh watchdog
+          else
+            bash family.sh "$FAMILY" "$PARENT"
+          fi
+          docker save "yafuzzer-$FAMILY:check" | gzip > image.tar.gz
+      - uses: anchore/sbom-action@v0
+        with:
+          image: yafuzzer-${{ inputs.family }}:check
+          format: spdx-json
+          artifact-name: ${{ inputs.family }}-${{ matrix.arch }}.spdx.json
+          upload-release-assets: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ inputs.family }}-${{ matrix.arch }}
+          path: image.tar.gz
+          retention-days: 1
+          overwrite: true
+  publish:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.enabled == 'true' &&
+      (needs.build.result == 'success' || needs.plan.outputs.existing != '')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      EXISTING: ${{ needs.plan.outputs.existing }}
+      PARENT: ${{ needs.plan.outputs.parent }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: env.EXISTING == ''
+        with:
+          pattern: image-${{ inputs.family }}-*
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: publish
+        run: |
+          set -euo pipefail
+          lookup() { python3 -B -c 'import release,sys; print(release.lookup(sys.argv[1]))' "$1"; }
+          digest=$(lookup "$IMAGE:$VERSION")
+          if [[ -z "$digest" ]]; then
+            [[ -z "$EXISTING" ]]
+            refs=()
+            for arch in amd64 arm64; do
+              docker load -i "image-$FAMILY-$arch/image.tar.gz"
+              local_image="yafuzzer-$FAMILY:check"
+              test "$(docker inspect -f '{{.Architecture}}' "$local_image")" = "$arch"
+              ref="$IMAGE:$VERSION-$arch"
+              platform_digest=$(lookup "$ref")
+              if [[ -z "$platform_digest" ]]; then
+                docker tag "$local_image" "$ref"
+                docker push "$ref"
+                platform_digest=$(lookup "$ref")
+              fi
+              test -n "$platform_digest"
+              refs+=("$IMAGE@$platform_digest")
+            done
+            digest=$(lookup "$IMAGE:$VERSION")
+            if [[ -z "$digest" ]]; then
+              docker buildx imagetools create -t "$IMAGE:$VERSION" "${refs[@]}"
+              digest=$(lookup "$IMAGE:$VERSION")
+            fi
+          fi
+          [[ -n "$digest" && ( -z "$EXISTING" || "$digest" == "$EXISTING" ) ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@v2
+        if: env.EXISTING == ''
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - id: verify
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          python3 -B verify_index.py "$DIGEST" "$FAMILY" "$PARENT" > digests.json
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.family }}-digests
+          path: digests.json
+          overwrite: true

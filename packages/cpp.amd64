@@ -1,0 +1,11 @@
+make=4.4.1-2
+gcc=4:14.2.0-1
+g++=4:14.2.0-1
+clang=1:19.0-63
+clang-19=1:19.1.7-3+b1
+cmake=3.31.6-2
+ninja-build=1.12.1-1
+pkg-config=1.8.1-4
+binutils=2.44-3
+libc6-dev=2.41-12+deb13u6
+libstdc++-14-dev=14.2.0-19
